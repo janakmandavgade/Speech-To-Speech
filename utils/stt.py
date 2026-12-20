@@ -157,6 +157,6 @@ def transcribe(path: Path) -> tuple[str, str]:
                 return text, name
             raise STTError("empty transcript")
         except Exception as exc:  # noqa: BLE001 - any failure moves on to the next provider
-            log.warning("STT %s failed: %s", name, exc)
-            errors.append(f"{name}: {str(exc)[:200]}")
+            log.warning("STT %s failed: %s", name, str(exc) or type(exc).__name__)
+            errors.append(f"{name}: {(str(exc) or type(exc).__name__)[:200]}")
     raise STTError("Could not transcribe the audio. " + " | ".join(errors))

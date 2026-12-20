@@ -22,7 +22,8 @@ def _edge(text: str, out_base: Path) -> Path:
     out = out_base.with_suffix(".mp3")
 
     async def run():
-        await edge_tts.Communicate(text, config.EDGE_TTS_VOICE).save(str(out))
+        # A hung connection should hand over to the next provider, not stall the request.
+        await asyncio.wait_for(edge_tts.Communicate(text, config.EDGE_TTS_VOICE).save(str(out)), config.EDGE_TTS_TIMEOUT)
 
     # The service sometimes drops a connection before sending audio; one quick retry is
     # much faster than falling back to the next provider.
@@ -33,7 +34,7 @@ def _edge(text: str, out_base: Path) -> Path:
         except Exception as exc:  # noqa: BLE001
             if attempt == 1:
                 raise
-            log.info("edge-tts attempt failed (%s); retrying once", str(exc)[:120])
+            log.info("edge-tts attempt failed (%s); retrying once", str(exc)[:120] or type(exc).__name__)
             time.sleep(0.5)
     return out
 
@@ -102,6 +103,6 @@ def synthesize(text: str, out_base: Path) -> tuple[Path, str]:
                 return out, name
             raise TTSError("empty audio")
         except Exception as exc:  # noqa: BLE001 - any failure moves on to the next provider
-            log.warning("TTS %s failed: %s", name, exc)
-            errors.append(f"{name}: {str(exc)[:200]}")
+            log.warning("TTS %s failed: %s", name, str(exc) or type(exc).__name__)
+            errors.append(f"{name}: {(str(exc) or type(exc).__name__)[:200]}")
     raise TTSError("Could not generate speech. " + " | ".join(errors))

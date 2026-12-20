@@ -134,6 +134,6 @@ def answer(question: str) -> tuple[str, str]:
                 return text, f"{provider}/{model}"
             raise LLMError("empty answer")
         except Exception as exc:  # noqa: BLE001 - any failure moves on to the next provider
-            log.warning("LLM %s/%s failed: %s", provider, model, exc)
-            errors.append(f"{provider}/{model}: {str(exc)[:200]}")
+            log.warning("LLM %s/%s failed: %s", provider, model, str(exc) or type(exc).__name__)
+            errors.append(f"{provider}/{model}: {(str(exc) or type(exc).__name__)[:200]}")
     raise LLMError("All LLM providers failed. " + " | ".join(errors))

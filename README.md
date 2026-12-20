@@ -36,7 +36,7 @@ The defaults use only free services. Each stage tries its providers in order and
 | Running locally or deployed needed code edits | `demo.launch()` and `mount_gradio_app` had to be toggled by hand | One entry point: `python app.py` locally, `uvicorn app:app` in Docker |
 | UI broken (mixed content) behind an HTTPS proxy | uvicorn ignored `X-Forwarded-Proto`, so Gradio built `http://` URLs | uvicorn runs with `--proxy-headers` |
 | Empty, too short or stereo recordings failed | No input checks | Validated and mixed down to mono, with clear messages |
-| Random `SSL: UNEXPECTED_EOF_WHILE_READING` on uploads | Dropped connections (seen on WSL/Docker) | API calls retry dropped connections and 502/503/504 |
+| Random `SSL: UNEXPECTED_EOF_WHILE_READING` on uploads | Dropped connections (seen on WSL/Docker) | API calls retry dropped connections and 502/503/504; edge-tts retries once and gives up after `EDGE_TTS_TIMEOUT` seconds per attempt |
 | `audio/` grew forever | Every recording was kept | Files live in `data/` and are pruned after `KEEP_FILES_MINUTES` |
 | Legacy helpers | The original Cohere, Gemini, Mistral, Parakeet, wav2vec, Whisper, MMS TTS and UAE wrappers target retired endpoints or models (`api-inference.huggingface.co`, `gemini-2.0-flash`, `mms-tts-eng`; wav2vec also never sends its token) | Kept in `utils/` for reference; the app no longer imports them |
 
@@ -67,6 +67,7 @@ At least one LLM key is required. Everything else is optional.
 | `LOCAL_STT_MODEL` | `base.en` | Offline faster-whisper model (`tiny.en`, `small.en`, ...). Empty disables it. Downloaded on first use. |
 | `STT_ORDER` | `groq,gemini,local` | Speech-to-text order |
 | `EDGE_TTS_VOICE` | `en-US-AndrewNeural` | Voice (male). Other male voices: `en-US-ChristopherNeural`, `en-US-GuyNeural`, `en-IN-PrabhatNeural`. List all with `python -m edge_tts --list-voices`. |
+| `EDGE_TTS_TIMEOUT` | `6` | Seconds per edge-tts attempt; after 2 attempts the next TTS provider runs |
 | `HF_TTS_MODEL` / `HF_TTS_PROVIDER` | `hexgrad/Kokoro-82M` / `auto` | Hugging Face TTS (paid providers) |
 | `TTS_ORDER` | `edge,groq,espeak` | Text-to-speech order |
 | `ANSWER_WORDS` | `50` | Target answer length |

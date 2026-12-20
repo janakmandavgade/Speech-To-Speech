@@ -60,6 +60,7 @@ STT_ORDER = _list("STT_ORDER", "groq,gemini,local")
 
 # Text-to-speech: edge-tts (free, no key), Groq Orpheus, espeak-ng (Hugging Face optional, paid).
 EDGE_TTS_VOICE = _str("EDGE_TTS_VOICE", "en-US-AndrewNeural")
+EDGE_TTS_TIMEOUT = _int("EDGE_TTS_TIMEOUT", 6)  # seconds per attempt; 2 attempts, then the next provider
 HF_TTS_MODEL = _str("HF_TTS_MODEL", "hexgrad/Kokoro-82M")
 HF_TTS_PROVIDER = _str("HF_TTS_PROVIDER", "auto")
 TTS_ORDER = _list("TTS_ORDER", "edge,groq,espeak")
