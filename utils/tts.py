@@ -4,6 +4,7 @@ import asyncio
 import logging
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from utils import config
@@ -23,7 +24,17 @@ def _edge(text: str, out_base: Path) -> Path:
     async def run():
         await edge_tts.Communicate(text, config.EDGE_TTS_VOICE).save(str(out))
 
-    asyncio.run(run())  # gradio runs sync handlers in worker threads, so no loop is running here
+    # The service sometimes drops a connection before sending audio; one quick retry is
+    # much faster than falling back to the next provider.
+    for attempt in range(2):
+        try:
+            asyncio.run(run())  # gradio runs sync handlers in worker threads, so no loop is running here
+            return out
+        except Exception as exc:  # noqa: BLE001
+            if attempt == 1:
+                raise
+            log.info("edge-tts attempt failed (%s); retrying once", str(exc)[:120])
+            time.sleep(0.5)
     return out
 
 
