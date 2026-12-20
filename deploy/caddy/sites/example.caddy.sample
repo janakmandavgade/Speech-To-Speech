@@ -1,0 +1,9 @@
+# Copy to <name>.caddy (e.g. otherapp.caddy), edit, then reload Caddy:
+#   docker compose -f docker-compose.caddy.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
+# Needs a DNS A record for the name pointing at this machine.
+
+# A) The other app runs in Docker on the "darkhorse_edge" network:
+#      docker run -d --name otherapp --network darkhorse_edge <image>
+otherapp.<yourname>.dedyn.io {
+	reverse_proxy otherapp:3000
+}

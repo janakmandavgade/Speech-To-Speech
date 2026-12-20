@@ -1,0 +1,46 @@
+# DarkHorse behind Caddy with automatic HTTPS (Let's Encrypt).
+#
+#   Set DOMAIN in .env and point its DNS A record at this machine; open ports 80 and 443.
+#   docker compose -f docker-compose.caddy.yml up -d --build
+#   open https://$DOMAIN
+#
+# The app port is not published; only Caddy is reachable from outside.
+
+name: darkhorse
+
+services:
+  app:
+    extends:
+      file: docker-compose.yml
+      service: app
+    ports: !reset []
+    networks: [edge]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/caddy/sites:/etc/caddy/sites:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 128m
+    networks: [edge]
+
+networks:
+  edge:
+    name: darkhorse_edge
+
+volumes:
+  hfcache: {}
+  caddy_data: {}
+  caddy_config: {}

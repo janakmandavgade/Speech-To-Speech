@@ -1,108 +1,135 @@
+"""Speech-to-speech: record or upload a question, hear an LLM's answer.
+
+Run locally:   python app.py            (http://127.0.0.1:7860)
+In Docker:     uvicorn app:app --host 0.0.0.0 --port 7860
+"""
+
+import logging
 import os
 import time
-import soundfile as sf
-import gradio as gr
-import scipy
+import uuid
 
-from utils.spch_whisperlargev3 import query_whisperlargev3
-from utils.gemini import querygemini
-from utils.tts_fbookmms import query_fbookmmsttsen
-from fastapi import FastAPI
+os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
+
+import gradio as gr  # noqa: E402
+import numpy as np  # noqa: E402
+import soundfile as sf  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
+
+from utils import config  # noqa: E402
+from utils.llm import LLMError, answer  # noqa: E402
+from utils.stt import STTError, transcribe  # noqa: E402
+from utils.tts import TTSError, synthesize  # noqa: E402
+
+logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("app")
+
+config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _prune_old_files() -> None:
+    """Keep the data folder from growing forever (recordings and answers are throwaway)."""
+    cutoff = time.time() - config.KEEP_FILES_MINUTES * 60
+    for path in config.DATA_DIR.iterdir():
+        try:
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink()
+        except OSError:
+            pass
+
+
+def save_recording(audio) -> "os.PathLike":
+    """Write gradio's (rate, samples) tuple as mono FLAC and return the path."""
+    if audio is None:
+        raise gr.Error("No audio received. Record or upload a clip first.")
+    rate, samples = audio
+    samples = np.asarray(samples)
+    if samples.size == 0 or not rate:
+        raise gr.Error("The recording is empty. Check microphone permissions and try again.")
+    if samples.ndim > 1:  # stereo uploads: average the channels
+        samples = samples.mean(axis=1).astype(samples.dtype)
+    seconds = len(samples) / rate
+    if seconds < 0.3:
+        raise gr.Error("The clip is too short. Speak for at least a second.")
+    if seconds > config.MAX_AUDIO_SECONDS:
+        raise gr.Error(f"The clip is {seconds:.0f}s long; the limit is {config.MAX_AUDIO_SECONDS}s.")
+    if samples.dtype not in (np.int16, np.int32, np.float32, np.float64):
+        samples = samples.astype(np.float32)
+
+    path = config.DATA_DIR / f"question_{uuid.uuid4().hex}.flac"
+    sf.write(path, samples, rate, format="FLAC")
+    return path
+
+
+def process_audio(audio):
+    """Full pipeline: save audio, speech-to-text, LLM answer, text-to-speech."""
+    _prune_old_files()
+    started = time.perf_counter()
+    question_path = save_recording(audio)
+    try:
+        t = time.perf_counter()
+        question, stt_by = transcribe(question_path)
+        stt_s = time.perf_counter() - t
+        log.info("Transcript (%s, %.2fs): %s", stt_by, stt_s, question)
+
+        t = time.perf_counter()
+        reply, llm_by = answer(question)
+        llm_s = time.perf_counter() - t
+        log.info("Answer (%s, %.2fs): %s", llm_by, llm_s, reply)
+
+        t = time.perf_counter()
+        speech_path, tts_by = synthesize(reply, config.DATA_DIR / f"answer_{uuid.uuid4().hex}")
+        tts_s = time.perf_counter() - t
+        log.info("Speech (%s, %.2fs): %s", tts_by, tts_s, speech_path)
+    except (STTError, LLMError, TTSError) as exc:
+        log.error("Pipeline failed: %s", exc)
+        raise gr.Error(str(exc), duration=None) from exc
+    finally:
+        question_path.unlink(missing_ok=True)
+
+    total_s = time.perf_counter() - started
+    log.info("Timing stt=%.2fs llm=%.2fs tts=%.2fs total=%.2fs", stt_s, llm_s, tts_s, total_s)
+    summary = (
+        f"STT: {stt_by} ({stt_s:.1f}s) · LLM: {llm_by} ({llm_s:.1f}s) · "
+        f"TTS: {tts_by} ({tts_s:.1f}s) · total {total_s:.1f}s"
+    )
+    return str(speech_path), question, reply, summary
+
+
+demo = gr.Interface(
+    fn=process_audio,
+    inputs=gr.Audio(sources=["microphone", "upload"], type="numpy", label="Your question"),
+    outputs=[
+        gr.Audio(type="filepath", label="AI response audio", autoplay=True),
+        gr.Textbox(label="What you said"),
+        gr.Textbox(label="AI response text"),
+        gr.Textbox(label="Providers used and time per stage"),
+    ],
+    title="Janak Mandavgade's Assistant",
+    description="Ask it something about Janak! Speak or upload an audio file to get a spoken answer.",
+    flagging_mode="never",
+)
+demo.queue(default_concurrency_limit=int(os.environ.get("CONCURRENCY_LIMIT", "4")))
 
 app = FastAPI()
 
-@app.get('/health')
-async def root():
-    """Health check for app"""
-    return "App is running at /",200
 
-def getAnswer(filepath):
-    """
-    Takes in a audio file path and generates LLM Responses.
-    """
-    if not os.path.exists(filepath):
-        raise Exception("Audio file not found!")
-    
-    print(f"Processing file: {filepath}")
-    que = query_whisperlargev3(filepath)
-    
-    if 'text' not in que:
-        raise Exception("Failed to process audio.")
-    
-    output = querygemini(que['text'])
-    print(f"AI Response: {output}")
-    return output
+@app.get("/health")
+async def health():
+    """Health check for app."""
+    return {"status": "ok"}
 
-def save_audio_file(audio):
-    """
-    Save audio file in directory and return path.
-    """
 
-    if audio is None:
-        raise Exception("No audio input detected.")
-    
-    rate, y = audio
-    timestamp = int(time.time())
-    audio_folder = "audio"
-    os.makedirs(audio_folder, exist_ok=True)
-    
-    # Save in multiple formats
-    flac_filename = os.path.join(audio_folder, f"recording_{timestamp}.flac")
-    mp3_filename = os.path.join(audio_folder, f"recording_{timestamp}.mp3")
-    
-    try:
-        # Save as FLAC
-        sf.write(flac_filename, y, rate, format='FLAC')
-        
-        # Save as MP3 (requires soundfile and pydub)
-        # import pydub
-        # sf.write(mp3_filename.replace('.mp3', '.wav'), y, rate)
-        # sound = pydub.AudioSegment.from_wav(mp3_filename.replace('.mp3', '.wav'))
-        # sound.export(mp3_filename, format='mp3')
-        # os.remove(mp3_filename.replace('.mp3', '.wav'))
-        
-        return flac_filename
-    except Exception as e:
-        raise Exception(f"Error saving audio: {str(e)}")
+app = gr.mount_gradio_app(app, demo, path="/", allowed_paths=[str(config.DATA_DIR)])
 
-def generate_audio_output(flac_filepath):
-    """
-    Convert the answer to audio data in bytes and return to gradio for display.
-    """
 
-    ans = getAnswer(flac_filepath)
-    audio_bytes = query_fbookmmsttsen({"inputs": ans})
-    if not audio_bytes:
-        raise Exception("Received empty audio from AI model.")
-    try:
-        return audio_bytes,ans
-    except Exception as e:
-        raise Exception(f"Error processing audio output: {str(e)}")
+if __name__ == "__main__":
+    import uvicorn
 
-def process_audio(audio):
-    """Used to complete the pipeline of saving input audio file, coverting to text, 
-    then getting LLM response and converting that to audio."""
-
-    try:
-        flac_filepath = save_audio_file(audio)
-        audio_bytes, ai_gen_text = generate_audio_output(flac_filepath)
-        print("Generated audio output successfully.")
-        return audio_bytes, ai_gen_text
-    except Exception as e:
-        raise e
-
-# Gradio UI
-demo = gr.Interface(
-    fn=process_audio,
-    inputs=gr.Audio(sources=["microphone","upload"], type="numpy"),
-    outputs= [
-        gr.Audio(type="numpy", label="AI Response Audio"),
-        gr.Textbox(label="AI Response Text")
-    ],
-    title="Speech-to-Text and AI Chat by Janak Mandavgade",
-    description="Speak or upload an audio file, and get AI-generated responses.",
-    flagging_mode='never'
-)
-
-# app = gr.mount_gradio_app(app, demo, path="/")
-demo.launch()
+    uvicorn.run(
+        app,
+        host=os.environ.get("HOST", "127.0.0.1"),
+        port=int(os.environ.get("PORT", "7860")),
+        proxy_headers=True,
+        forwarded_allow_ips="*",
+    )

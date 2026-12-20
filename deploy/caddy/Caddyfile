@@ -1,0 +1,26 @@
+# Automatic HTTPS (Let's Encrypt) for $DOMAIN, proxying to the app.
+# Point the domain's A record at this machine and open ports 80 and 443 first.
+# DOMAIN may list several names, comma-separated, e.g.
+#   darkhorse.<yourname>.dedyn.io, www.darkhorse.<yourname>.dedyn.io
+{$DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 25MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy app:7860 {
+		# Gradio streams progress over SSE; do not buffer.
+		flush_interval -1
+		transport http {
+			read_timeout 10m
+			write_timeout 10m
+		}
+	}
+}
+
+# Extra sites (other apps on this machine): one file per site in deploy/caddy/sites/,
+# named *.caddy. Those files are git-ignored. See deploy/caddy/sites/example.caddy.sample.
+import /etc/caddy/sites/*.caddy

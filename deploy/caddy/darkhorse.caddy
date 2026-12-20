@@ -1,0 +1,23 @@
+# Site file for a Caddy that already runs on the server (e.g. the File Vault stack).
+# Copy it next to that Caddy's other site files, edit the hostname, then reload:
+#   cp deploy/caddy/darkhorse.caddy ~/filevault/deploy/caddy/sites/darkhorse.caddy
+#   cd ~/filevault && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+# Needs a DNS A record for the hostname pointing at the server.
+speech-to-speech.janakmandavgade.dedyn.io {
+	encode zstd gzip
+	request_body {
+		max_size 25MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy darkhorse:7860 {
+		# Gradio streams progress over SSE; do not buffer.
+		flush_interval -1
+		transport http {
+			read_timeout 10m
+			write_timeout 10m
+		}
+	}
+}

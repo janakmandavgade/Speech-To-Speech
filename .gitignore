@@ -167,8 +167,10 @@ audio/
 audios/
 flagged/
 results/
+data/
 ./data.txt
-
+Janak*
+deploy/caddy/sites/*.caddy
 
 # PyCharm
 #  JetBrains specific template is maintained in a separate JetBrains.gitignore that can

@@ -1,0 +1,34 @@
+# DarkHorse speech-to-speech app, no reverse proxy.
+#
+#   cp .env.example .env        # add your keys
+#   docker compose up -d --build
+#   open http://127.0.0.1:7860
+#
+# For HTTPS on a server with a domain, use docker-compose.caddy.yml instead.
+
+name: darkhorse
+
+services:
+  app:
+    build: .
+    image: darkhorse-app:latest
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-7860}:7860"
+    volumes:
+      - hfcache:/cache/huggingface   # local faster-whisper model, downloaded on first use
+    mem_limit: ${APP_MEM_LIMIT:-2g}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7860/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
+volumes:
+  hfcache: {}
