@@ -1,11 +1,13 @@
 # Overlay for a server where another stack's Caddy already owns ports 80/443
 # (for example the File Vault stack and its "filevault_edge" network).
 # Puts the app on that network as "darkhorse", so that Caddy can
-# reverse_proxy darkhorse:7860. Enable it in .env:
+# reverse_proxy darkhorse:7860. The service is not called "app" because File Vault's
+# own service on the same network is, and Docker DNS would answer with both.
+# Enable it in .env:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.edge.yml
 #   EDGE_NETWORK=filevault_edge
 services:
-  app:
+  speech-to-speech:
     networks:
       default: {}
       edge:

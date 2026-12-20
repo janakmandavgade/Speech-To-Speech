@@ -9,7 +9,7 @@
 name: darkhorse
 
 services:
-  app:
+  speech-to-speech:
     build: .
     image: darkhorse-app:latest
     env_file:

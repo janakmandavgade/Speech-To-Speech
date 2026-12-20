@@ -11,7 +11,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		-Server
 	}
-	reverse_proxy app:7860 {
+	reverse_proxy speech-to-speech:7860 {
 		# Gradio streams progress over SSE; do not buffer.
 		flush_interval -1
 		transport http {

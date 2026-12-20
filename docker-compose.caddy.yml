@@ -9,10 +9,10 @@
 name: darkhorse
 
 services:
-  app:
+  speech-to-speech:
     extends:
       file: docker-compose.yml
-      service: app
+      service: speech-to-speech
     ports: !reset []
     networks: [edge]
 
@@ -20,7 +20,7 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
-      app:
+      speech-to-speech:
         condition: service_healthy
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}

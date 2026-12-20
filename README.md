@@ -87,7 +87,7 @@ The persona the LLM answers as lives in `prompts/system_prompt.txt`. Edit that f
 ```bash
 cp .env.example .env            # add your keys
 docker compose up -d --build
-docker compose logs -f app
+docker compose logs -f speech-to-speech
 ```
 
 Open http://127.0.0.1:7860. Set `APP_BIND=0.0.0.0` in `.env` to reach it from other devices on your network. Browsers only allow the microphone on `localhost` or over HTTPS, so on other devices use upload, or use the Caddy setup.
@@ -158,13 +158,13 @@ The same image builds natively on arm64 and amd64.
    ENV
    ```
 
-   With `COMPOSE_FILE` set, a plain `docker compose ...` in `~/darkhorse` uses both files. `docker-compose.edge.yml` adds the app to `filevault_edge` with the alias `darkhorse`. Keep `APP_BIND=127.0.0.1`, so port 7860 is only reachable from the VM itself.
+   With `COMPOSE_FILE` set, a plain `docker compose ...` in `~/darkhorse` uses both files. The service is named `speech-to-speech`, not `app`: on a shared network Docker resolves every service name, and File Vault's Caddy proxies to its own `app`, so two services called `app` would split File Vault's traffic between them. `docker-compose.edge.yml` adds the app to `filevault_edge` with the alias `darkhorse`. Keep `APP_BIND=127.0.0.1`, so port 7860 is only reachable from the VM itself.
 
 4. **Build and start:**
 
    ```bash
    docker compose up -d --build                  # first build on the Ampere VM takes a few minutes
-   docker compose ps                             # app should become "healthy"
+   docker compose ps                             # speech-to-speech should become "healthy"
    ```
 
 5. **Add the site to File Vault's Caddy and reload it.** Edit the hostname in `deploy/caddy/darkhorse.caddy` first:
@@ -179,7 +179,7 @@ The same image builds natively on arm64 and amd64.
 
 **Update after a code change:** copy the files again (step 2), then run `cd ~/darkhorse && docker compose up -d --build`. Caddy needs no reload.
 
-**Logs:** `cd ~/darkhorse && docker compose logs -f app`.
+**Logs:** `cd ~/darkhorse && docker compose logs -f speech-to-speech`.
 
 **Remove it:** `cd ~/darkhorse && docker compose down -v`, then delete `~/filevault/deploy/caddy/sites/darkhorse.caddy` and reload Caddy.
 
@@ -247,7 +247,7 @@ The health check is at `/health`.
 - **`Hugging Face inference credits are used up`** or **`HF_TOKEN was rejected`**: Hugging Face is opt-in; remove `huggingface` from `STT_ORDER` / `TTS_ORDER`, or add credits / create a new token.
 - **The first answer through local Whisper is slow**: the model (about 150 MB for `base.en`) downloads on first use and is kept in the `hfcache` volume.
 - **The microphone button does nothing**: the page must be served from `localhost` or over HTTPS.
-- **Logs**: `docker compose logs -f app`. Each request logs its transcript, answer, and the provider for each stage.
+- **Logs**: `docker compose logs -f speech-to-speech`. Each request logs its transcript, answer, and the provider for each stage.
 
 ## Project layout
 
